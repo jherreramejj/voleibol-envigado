@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Voleibol Envigado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#047857">
+  <style>
+    body{ font-family:'Inter',sans-serif; }
+    .card{ transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease; }
+    .card:hover{ transform: translateY(-2px); box-shadow: 0 14px 30px rgba(2,44,34,.12); border-color: #047857 }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-white via-emerald-50/60 to-white text-slate-800">
+  <!-- Header -->
+  <header class="relative overflow-hidden bg-gradient-to-r from-emerald-600 to-teal-600">
+    <div class="max-w-6xl mx-auto px-4 py-10 text-white text-center">
+      <h1 class="text-4xl md:text-5xl font-bold tracking-tight">Voleibol Envigado</h1>
+      <div class="flex items-center justify-center gap-2 mt-4">
+        <button id="adminToggle" class="text-xs md:text-sm px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20">Admin</button>
+        <span id="adminBadge" class="hidden text-xs px-2 py-1 rounded-lg bg-white/25">Modo admin</span>
+        <!-- NUEVO: botón a estadísticas (cambia STATS_URL si usas otro nombre) -->
+        <a id="statsBtn" href="#" class="text-xs md:text-sm px-3 py-2 rounded-lg bg-white text-emerald-700 hover:bg-emerald-50 border border-white/20 font-semibold">
+          Ir a Estadísticas
+        </a>
+      </div>
+      <p class="mt-2 text-white/80 text-xs">Atajo: presiona la tecla <span class="font-semibold">S</span> para abrir Estadísticas</p>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="max-w-6xl mx-auto px-4 pb-28 -mt-8">
+    <div class="rounded-2xl p-4 md:p-6 border border-emerald-900/10 bg-white/80 backdrop-blur">
+      <div id="grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5"></div>
+    </div>
+
+    <!-- FAB Agregar (solo admin) -->
+    <button id="addBtn" data-admin-only
+      class="fixed left-6 bottom-10 w-14 h-14 rounded-full border border-emerald-700 bg-emerald-600 text-white text-2xl leading-none flex items-center justify-center shadow-lg hover:bg-emerald-700 hidden"
+      title="Agregar jugador">+</button>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200/70 bg-white/80 backdrop-blur py-6">
+    <div class="max-w-6xl mx-auto px-4 flex items-center justify-center text-sm text-slate-700 font-semibold">
+      Desarrollado por Juan Manuel Herrera Mejía
+    </div>
+  </footer>
+
+  <!-- Modal agregar/editar -->
+  <div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl">
+      <h2 id="modalTitle" class="text-xl font-semibold mb-4">Nuevo jugador</h2>
+      <form id="playerForm" class="space-y-3">
+        <input type="hidden" id="playerId" />
+        <div>
+          <label class="block text-sm mb-1">Nombre completo</label>
+          <input id="name" required class="w-full border rounded-lg px-3 py-2" placeholder="Nombres y apellidos" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm mb-1">Número</label>
+            <input id="number" type="number" min="0" class="w-full border rounded-lg px-3 py-2" placeholder="Dorsal" />
+          </div>
+          <div>
+            <label class="block text-sm mb-1">Posición</label>
+            <input id="position" class="w-full border rounded-lg px-3 py-2" placeholder="Opuesto, Central, Líbero..." />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm mb-1">Fecha de nacimiento</label>
+          <input id="birthdate" type="date" class="w-full border rounded-lg px-3 py-2" placeholder="AAAA-MM-DD" />
+          <p class="text-xs text-slate-500 mt-1">Genera clave: iniciales + DDMMYY (ej: <span class="font-mono">JMHM220802</span>).</p>
+        </div>
+
+        <!-- Foto -->
+        <div class="grid grid-cols-3 gap-3 items-center">
+          <div class="col-span-1">
+            <img id="photoPreview" class="w-24 h-24 rounded-lg object-cover border hidden" alt="Foto" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-sm mb-1">Foto del jugador</label>
+            <input id="photo" type="file" accept="image/*" class="w-full" />
+            <button id="clearPhoto" type="button" class="mt-2 text-xs text-slate-600 hover:underline">Quitar foto</button>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" id="cancel" class="px-4 py-2 rounded-lg border">Cancelar</button>
+          <button class="px-4 py-2 rounded-lg bg-emerald-600 text-white">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Script -->
+  <script>
+    // ====== URL de Estadísticas (ajústala si tu archivo tiene otro nombre) ======
+    const STATS_URL = 'stats.html';
+
+    // ====== Persistencia admin entre páginas ======
+    const ADMIN_PIN = '1986';
+    const ADMIN_STATE_KEY = 've_admin'; // 'true' | 'false'
+    let isAdmin = localStorage.getItem(ADMIN_STATE_KEY) === 'true';
+
+    const adminToggle = document.getElementById('adminToggle');
+    const adminBadge  = document.getElementById('adminBadge');
+    function updateAdminUI(){
+      adminBadge?.classList.toggle('hidden', !isAdmin);
+      document.querySelectorAll('[data-admin-only]').forEach(el=>{
+        el.classList.toggle('hidden', !isAdmin);
+      });
+    }
+    adminToggle?.addEventListener('click', () => {
+      if (isAdmin) { isAdmin = false; localStorage.setItem(ADMIN_STATE_KEY, 'false'); updateAdminUI(); return; }
+      const pin = prompt('PIN de administrador');
+      if (pin === ADMIN_PIN) { isAdmin = true; localStorage.setItem(ADMIN_STATE_KEY, 'true'); updateAdminUI(); }
+      else alert('PIN incorrecto');
+    });
+
+    // ====== "BD" local para demo ======
+    const LS_KEY = 've_players_v1';
+    const getPlayers = () => JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+    const setPlayers = (arr) => localStorage.setItem(LS_KEY, JSON.stringify(arr));
+
+    // Seed inicial (si está vacío)
+    if (getPlayers().length === 0) {
+      setPlayers([
+        {id: crypto.randomUUID(), name:'Jugador 1', number:1, position:'', birthdate:'', clave:'', photo:''},
+        {id: crypto.randomUUID(), name:'Jugador 2', number:2, position:'', birthdate:'', clave:'', photo:''},
+        {id: crypto.randomUUID(), name:'Jugador 3', number:3, position:'', birthdate:'', clave:'', photo:''},
+      ]);
+    }
+
+    // ====== Helpers ======
+    const normalizeText = (s='') => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    function buildClave(name, birthdate){
+      if(!name) return '';
+      const initials = normalizeText(name).trim().split(/\s+/).map(w=>w[0]?.toUpperCase()||'').join('');
+      if(!birthdate) return initials;
+      const [y,m,d] = (birthdate||'').split('-');
+      const dd = String(d||'').padStart(2,'0');
+      const mm = String(m||'').padStart(2,'0');
+      const yy = String(y||'').slice(-2);
+      return `${initials}${dd}${mm}${yy}`;
+    }
+
+    // ====== Elementos UI ======
+    const grid = document.getElementById('grid');
+    const addBtn = document.getElementById('addBtn');
+
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const playerForm = document.getElementById('playerForm');
+    const playerId = document.getElementById('playerId');
+    const nameI = document.getElementById('name');
+    const numberI = document.getElementById('number');
+    const positionI = document.getElementById('position');
+    const birthdateI = document.getElementById('birthdate');
+    const photoI = document.getElementById('photo');
+    const photoPreview = document.getElementById('photoPreview');
+    const clearPhotoBtn = document.getElementById('clearPhoto');
+
+    // ====== Estadísticas: botón y atajo ======
+    const statsBtn = document.getElementById('statsBtn');
+    statsBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.location.href = STATS_URL;
+    });
+    document.addEventListener('keydown', (e) => {
+      const tag = (document.activeElement?.tagName || '').toUpperCase();
+      const typing = ['INPUT','TEXTAREA','SELECT'].includes(tag);
+      if (!typing && e.key.toLowerCase() === 's') {
+        window.location.href = STATS_URL;
+      }
+    });
+
+    function openModal(player=null) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (player) {
+        modalTitle.textContent = 'Editar jugador';
+        playerId.value = player.id;
+        nameI.value = player.name || '';
+        numberI.value = player.number || '';
+        positionI.value = player.position || '';
+        birthdateI.value = player.birthdate || '';
+        photoPreview.src = player.photo || '';
+        photoPreview.classList.toggle('hidden', !player.photo);
+      } else {
+        modalTitle.textContent = 'Nuevo jugador';
+        playerId.value = '';
+        nameI.value = '';
+        numberI.value = '';
+        positionI.value = '';
+        birthdateI.value = '';
+        photoPreview.src = '';
+        photoPreview.classList.add('hidden');
+      }
+      photoI.value = '';
+    }
+    function closeModal() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    document.getElementById('cancel').addEventListener('click', closeModal);
+    addBtn.addEventListener('click', () => openModal(null));
+
+    // Foto preview
+    photoI.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        photoPreview.src = reader.result;
+        photoPreview.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    });
+    clearPhotoBtn.addEventListener('click', () => {
+      photoPreview.src = '';
+      photoPreview.classList.add('hidden');
+    });
+
+    // ====== Render tarjetas ======
+    function card(player) {
+      const container = document.createElement('div');
+      container.className = 'card relative rounded-2xl border border-emerald-700/40 bg-white p-3 shadow-sm text-center';
+
+      // Lápiz (solo admin)
+      const pencil = document.createElement('button');
+      pencil.type = 'button';
+      pencil.innerHTML = '✏️';
+      pencil.title = 'Editar';
+      pencil.className = 'absolute top-2 right-2 hidden px-2 py-1 text-xs rounded bg-white/90 border';
+      pencil.setAttribute('data-admin-only', '');
+      pencil.addEventListener('click', (e) => { e.preventDefault(); openModal(player); });
+      container.appendChild(pencil);
+
+      // Enlace a ficha
+      const a = document.createElement('a');
+      a.href = `player.html?id=${encodeURIComponent(player.id)}`;
+      a.className = 'block';
+
+      const name = document.createElement('div');
+      name.className = 'text-lg md:text-xl font-bold text-slate-800 mb-2';
+      name.textContent = player.name || 'Jugador';
+
+      const fig = document.createElement('div');
+      fig.className = 'w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden';
+      if (player.photo) {
+        const img = document.createElement('img');
+        img.src = player.photo;
+        img.className = 'w-full h-full object-cover';
+        fig.appendChild(img);
+      } else {
+        fig.innerHTML = '<svg viewBox="0 0 24 24" class="w-16 h-16 text-slate-400"><circle cx="12" cy="8" r="4" fill="currentColor" opacity=".65"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6" fill="currentColor" opacity=".35"/></svg>';
+      }
+
+      const metaWrap = document.createElement('div');
+      metaWrap.className = 'mt-2 text-center';
+
+      const meta = document.createElement('div');
+      meta.className = 'text-sm font-semibold text-emerald-700';
+      meta.textContent = [player.position, player.number ? `#${player.number}` : ''].filter(Boolean).join(' · ');
+
+      const clave = player.clave || buildClave(player.name, player.birthdate);
+      const claveEl = document.createElement('div');
+      claveEl.className = 'text-[11px] text-slate-500 font-mono';
+      claveEl.textContent = clave ? `Clave: ${clave}` : '';
+
+      a.appendChild(name);
+      a.appendChild(fig);
+      metaWrap.appendChild(meta);
+      if (clave) metaWrap.appendChild(claveEl);
+      a.appendChild(metaWrap);
+      container.appendChild(a);
+
+      return container;
+    }
+
+    function render() {
+      grid.innerHTML = '';
+      getPlayers().forEach(p => grid.appendChild(card(p)));
+      updateAdminUI(); // aplica visibilidad de [data-admin-only]
+    }
+
+    // ====== Guardar (crear/editar) ======
+    playerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const players = getPlayers();
+      const data = {
+        id: playerId.value || crypto.randomUUID(),
+        name: nameI.value.trim(),
+        number: numberI.value ? parseInt(numberI.value, 10) : null,
+        position: positionI.value.trim(),
+        birthdate: birthdateI.value || '',
+        photo: photoPreview.classList.contains('hidden') ? '' : photoPreview.src
+      };
+      data.clave = buildClave(data.name, data.birthdate);
+
+      const idx = players.findIndex(p => p.id === data.id);
+      if (idx >= 0) players[idx] = {...players[idx], ...data};
+      else players.push(data);
+
+      setPlayers(players);
+      render();
+      closeModal();
+    });
+
+    // ====== Inicial ======
+    render();
+  </script>
+</body>
+</html>

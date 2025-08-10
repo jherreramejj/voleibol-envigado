@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Estadísticas · Voleibol Envigado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#047857">
+  <style>
+    body{ font-family:'Inter',sans-serif; background:#f0f2f5; }
+    .card{ background:#fff; border-radius:.75rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -2px rgba(0,0,0,.1); padding:1.25rem; }
+    table{ width:100%; border-collapse:collapse; margin-top:1rem; table-layout:fixed; }
+    th,td{ border:1px solid #e2e8f0; text-align:center; padding:.45rem .25rem; font-size:.875rem; }
+    th{ background:#f8fafc; font-weight:600; color:#475569; }
+    .btn{ font-weight:600; border-radius:.5rem; padding:.5rem .9rem; }
+    .btn-primary{ background:#059669; color:#fff; }
+    .btn-secondary{ background:#64748b; color:#fff; }
+    .btn-ghost{ background:#fff; color:#0f172a; border:1px solid #e2e8f0; }
+    .btn-control{ width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; padding:0; font-size:.9rem; line-height:1; border-radius:9999px; }
+    .valor{ display:inline-block; width:20px; font-weight:700; }
+    .muted{ opacity:.5; pointer-events:none; }
+    .notice{ border:1px dashed #eab308; color:#78350f; background:#fef9c3; }
+    .avatar{ width:28px; height:28px; border-radius:9999px; object-fit:cover; background:#e2e8f0; display:inline-flex; align-items:center; justify-content:center; font-size:.75rem; font-weight:700; color:#1f2937; }
+    .icon-btn{ width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; border-radius:.5rem; }
+
+    /* Reparto proporcional con colgroup */
+    #tabla-estadisticas { table-layout: fixed; }
+    #tabla-estadisticas col.col-name  { width:22%; }
+    #tabla-estadisticas col.col-act   { width:8%; }
+    #tabla-estadisticas col.col-metric{ width: calc(70% / 15); }
+
+    /* Separadores de grupos también en celdas */
+    /* Índices de td: 1 Nombre | 2..6 Saque | 7..11 Recepción | 12..16 Ataque | 17 Acción */
+    #tabla-estadisticas tbody tr td:nth-child(7),
+    #tabla-estadisticas tbody tr td:nth-child(12){
+      border-left:3px solid #475569;
+    }
+
+    /* Encabezado de métricas (segunda fila) — añade separadores antes de Recepción y Ataque */
+    #tabla-estadisticas thead tr.metrics-row th:nth-child(6),
+    #tabla-estadisticas thead tr.metrics-row th:nth-child(11){
+      border-left:3px solid #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="relative overflow-hidden bg-gradient-to-r from-emerald-600 to-teal-600">
+    <div class="max-w-7xl mx-auto px-4 py-8 text-white text-center">
+      <h1 class="text-3xl md:text-4xl font-bold tracking-tight">Estadísticas · Voleibol Envigado</h1>
+      <div class="flex items-center justify-center gap-2 mt-3">
+        <button id="adminToggle" class="text-xs md:text-sm px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20">Admin</button>
+        <span id="adminBadge" class="hidden text-xs px-2 py-1 rounded-lg bg-white/25">Modo admin</span>
+        <a href="index.html" class="text-xs md:text-sm px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20">Volver</a>
+      </div>
+      <p id="readOnlyBanner" class="hidden mt-3 text-sm px-3 py-2 rounded-lg inline-block notice">
+        Vista de <strong>solo lectura</strong>. Activa el modo Admin para registrar o modificar datos del partido.
+      </p>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl mx-auto w-full p-4 md:p-8">
+    <!-- Información del partido -->
+    <section class="card mb-5">
+      <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-4">Información del Partido</h2>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div>
+          <label class="block text-sm text-slate-600">Equipo Rival</label>
+          <input id="equipo" type="text" class="mt-1 w-full border rounded-md px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-sm text-slate-600">Fecha/Hora</label>
+          <input id="fechaHora" type="datetime-local" class="mt-1 w-full border rounded-md px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-sm text-slate-600">Set</label>
+          <input id="set" type="text" class="mt-1 w-full border rounded-md px-3 py-2" placeholder="1, 2, 3..."/>
+        </div>
+        <div>
+          <label class="block text-sm text-slate-600">Ganador del Set</label>
+          <input id="ganador" type="text" class="mt-1 w-full border rounded-md px-3 py-2" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Selección de jugadores -->
+    <section class="card mb-5">
+      <h3 class="text-lg font-semibold text-slate-800 mb-2">Seleccionar jugadores para este set</h3>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-sm text-slate-600">Desde roster (index)</label>
+          <div class="flex gap-2">
+            <select id="rosterSelect" class="flex-1 border rounded-md px-3 py-2"></select>
+            <button id="addFromRoster" class="btn btn-primary">Agregar</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm text-slate-600">Agregar manual</label>
+          <div class="flex gap-2">
+            <input id="manualName" type="text" class="flex-1 border rounded-md px-3 py-2" placeholder="Nombre del jugador"/>
+            <button id="addManual" class="btn btn-ghost">Agregar</button>
+          </div>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-md p-3 text-sm text-emerald-800">
+          <div><strong>En la tabla:</strong> <span id="countEnTabla">0</span> jugador(es)</div>
+          <div><strong>Estado:</strong> se guarda solo en modo Admin</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabla -->
+    <section class="card mb-5">
+      <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-3">Tabla de Estadísticas</h2>
+      <div class="overflow-x-auto">
+        <table id="tabla-estadisticas">
+          <!-- Reparto proporcional -->
+          <colgroup>
+            <col class="col-name">
+            <!-- 5 de Saque -->
+            <col class="col-metric"><col class="col-metric"><col class="col-metric"><col class="col-metric"><col class="col-metric">
+            <!-- 5 de Recepción -->
+            <col class="col-metric"><col class="col-metric"><col class="col-metric"><col class="col-metric"><col class="col-metric">
+            <!-- 5 de Ataque -->
+            <col class="col-metric"><col class="col-metric"><col class="col-metric"><col class="col-metric"><col class="col-metric">
+            <col class="col-act">
+          </colgroup>
+
+          <thead>
+            <tr>
+              <th rowspan="2">Jugador</th>
+              <th colspan="5">Saque</th>
+              <th colspan="5">Recepción</th>
+              <th colspan="5">Ataque</th>
+              <th rowspan="2">Acción</th>
+            </tr>
+            <tr class="metrics-row">
+              <th>0</th><th>.25</th><th>.50</th><th>.75</th><th>1</th>
+              <th>0</th><th>.25</th><th>.50</th><th>.75</th><th>1</th>
+              <th>0</th><th>.25</th><th>.50</th><th>.75</th><th>1</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-jugadores"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Gráficas -->
+    <section class="mb-5">
+      <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-3">Estadísticas Individuales (Precisión %)</h2>
+      <div id="charts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </section>
+
+    <!-- Acciones -->
+    <section class="card">
+      <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-4">Acciones</h2>
+      <div class="flex flex-wrap gap-3">
+        <button id="btnRegistrarSet" class="btn btn-primary">Registrar Set</button>
+        <button id="btnCSV" class="btn btn-secondary">Descargar CSV</button>
+        <button id="btnVerSets" class="btn btn-secondary">Ver sets anteriores</button>
+        <button id="btnNuevo" class="btn btn-ghost">Nuevo Partido</button>
+      </div>
+    </section>
+
+    <!-- Sets previos -->
+    <section id="sets-previos-card" class="card hidden mt-5">
+      <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-3">Sets Anteriores</h2>
+      <div id="sets-previos-list" class="space-y-4 max-h-96 overflow-y-auto"></div>
+      <div class="mt-3"><button id="btnCerrarSets" class="btn btn-ghost">Cerrar</button></div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-200/70 bg-white/80 backdrop-blur py-6 mt-6">
+    <div class="max-w-7xl mx-auto px-4 text-center text-sm text-slate-700 font-semibold">
+      Desarrollado por Juan Manuel Herrera Mejía
+    </div>
+  </footer>
+
+  <script>
+    // ===== Admin persistente =====
+    const ADMIN_PIN = '1986';
+    const ADMIN_STATE_KEY = 've_admin';
+    let isAdmin = localStorage.getItem(ADMIN_STATE_KEY) === 'true';
+    const adminToggle = document.getElementById('adminToggle');
+    const adminBadge  = document.getElementById('adminBadge');
+    const readOnlyBanner = document.getElementById('readOnlyBanner');
+
+    function updateAdminUI(){
+      adminBadge?.classList.toggle('hidden', !isAdmin);
+      readOnlyBanner?.classList.toggle('hidden', isAdmin);
+      ['addFromRoster','addManual','btnRegistrarSet','btnNuevo'].forEach(id=>{
+        const btn = document.getElementById(id);
+        if(!btn) return;
+        btn.disabled = !isAdmin;
+        btn.classList.toggle('muted', !isAdmin);
+      });
+      ['equipo','set','ganador','fechaHora'].forEach(id=>{
+        const el = document.getElementById(id);
+        if(!el) return;
+        el.disabled = !isAdmin;
+        el.classList.toggle('opacity-60', !isAdmin);
+      });
+      renderRowsReadonlyState();
+    }
+
+    adminToggle?.addEventListener('click', ()=>{
+      if (isAdmin) { isAdmin=false; localStorage.setItem(ADMIN_STATE_KEY,'false'); updateAdminUI(); return; }
+      const pin = prompt('PIN de administrador');
+      if (pin === ADMIN_PIN){ isAdmin=true; localStorage.setItem(ADMIN_STATE_KEY,'true'); updateAdminUI(); }
+      else alert('PIN incorrecto');
+    });
+
+    // ===== Claves de storage =====
+    const LS_PLAYERS_KEY = 've_players_v1';
+    const LS_SETS_KEY    = 've_sets_registrados_v1';
+    const LS_STATE_KEY   = 've_estado_actual_v2';
+    const LS_STATS_KEY   = 've_stats_by_player_v1';
+
+    // ===== Utilidades =====
+    const getPlayers = () => JSON.parse(localStorage.getItem(LS_PLAYERS_KEY) || '[]');
+    const normalizeText = (s='') => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    function initialsFromName(name=''){ return name.trim().split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase(); }
+    function getFirstTwoNames(fullName=''){ const parts = fullName.trim().split(/\s+/); return parts.slice(0,2).join(' '); }
+    function buildClave(name, birthdate){
+      if(!name) return '';
+      const initials = normalizeText(name).trim().split(/\s+/).map(w=>w[0]?.toUpperCase()||'').join('');
+      if(!birthdate) return initials;
+      const [y,m,d] = (birthdate||'').split('-');
+      const dd = String(d||'').padStart(2,'0');
+      const mm = String(m||'').padStart(2,'0');
+      const yy = String(y||'').slice(-2);
+      return `${initials}${dd}${mm}${yy}`;
+    }
+    function calcPrecision(arr){
+      const pesos=[0,.25,.5,.75,1];
+      const tot=arr.reduce((a,b)=>a+b,0);
+      return tot ? (arr.reduce((s,c,j)=>s + c*pesos[j],0)/tot)*100 : 0;
+    }
+
+    // ===== Estado =====
+    let charts = [];
+    let setsRegistrados = JSON.parse(localStorage.getItem(LS_SETS_KEY) || '[]');
+
+    // ===== DOM =====
+    const rosterSelect  = document.getElementById('rosterSelect');
+    const addFromRoster = document.getElementById('addFromRoster');
+    const addManualBtn  = document.getElementById('addManual');
+    const manualNameI   = document.getElementById('manualName');
+    const countEnTabla  = document.getElementById('countEnTabla');
+    const tbody         = document.getElementById('tbody-jugadores');
+    const gridCharts    = document.getElementById('charts-grid');
+
+    // ===== Guardar/cargar estado actual (solo admin) =====
+    function guardarEstadoActual(){
+      if(!isAdmin) return;
+      const eq = document.getElementById('equipo').value;
+      const setV = document.getElementById('set').value;
+      const gan = document.getElementById('ganador').value;
+      const fechaHora = document.getElementById('fechaHora').value;
+      const filas = Array.from(tbody.querySelectorAll('tr')).map(tr=>({
+        pid: tr.dataset.pid || '',
+        nombre: tr.querySelector('.inpNombre')?.dataset.fullname || tr.querySelector('.inpNombre')?.value || tr.dataset.nombre || '',
+        photo: tr.dataset.photo || '',
+        valores: Array.from(tr.querySelectorAll('.valor')).map(s=>s.textContent)
+      }));
+      localStorage.setItem(LS_STATE_KEY, JSON.stringify({eq,set:setV,gan,fechaHora,filas}));
+      countEnTabla.textContent = filas.length;
+    }
+    function cargarEstadoActual(){
+      const est = JSON.parse(localStorage.getItem(LS_STATE_KEY) || 'null');
+      if(!est){ actualizarContador(); return; }
+      document.getElementById('equipo').value = est.eq || '';
+      document.getElementById('set').value = est.set || '';
+      document.getElementById('ganador').value = est.gan || '';
+      document.getElementById('fechaHora').value = est.fechaHora || '';
+      rebuildFromState(est.filas || []);
+    }
+
+    // ===== Roster select =====
+    function cargarRosterEnSelect(){
+      const roster = getPlayers();
+      rosterSelect.innerHTML = '';
+      if(!roster.length){
+        const op = document.createElement('option');
+        op.value=''; op.textContent='(No hay jugadores en el roster)';
+        rosterSelect.appendChild(op); return;
+      }
+      const def = document.createElement('option');
+      def.value=''; def.textContent='Selecciona un jugador...';
+      rosterSelect.appendChild(def);
+      roster.forEach(p=>{
+        const op = document.createElement('option');
+        op.value = p.id;
+        op.textContent = getFirstTwoNames(p.name || '');
+        rosterSelect.appendChild(op);
+      });
+      marcarSeleccionadosEnSelect();
+    }
+    function marcarSeleccionadosEnSelect(){
+      const pidsEnTabla = new Set(Array.from(tbody.querySelectorAll('tr')).map(tr=>tr.dataset.pid).filter(Boolean));
+      Array.from(rosterSelect.options).forEach(op=>{
+        if(!op.value) return;
+        op.disabled = pidsEnTabla.has(op.value);
+      });
+    }
+
+    // ===== Helpers de fila/gráfico =====
+    function generarCeldas(idx){
+      let html = '';
+      for(let i=0;i<15;i++){
+        const style = (i===5 || i===10) ? 'style="border-left:3px solid #475569;"' : '';
+        html += `<td ${style}>
+          <div class="flex flex-col items-center">
+            <button class="btn-control bg-emerald-600 text-white" data-inc data-idx="${idx}">+</button>
+            <span class="valor">0</span>
+            <button class="btn-control bg-red-500 text-white" data-dec data-idx="${idx}">–</button>
+          </div>
+        </td>`;
+      }
+      return html;
+    }
+    function crearFila(idx, nombreCompleto='', pid='', photo=''){
+      const tr = document.createElement('tr');
+      if(pid) tr.dataset.pid = pid;
+      if(photo) tr.dataset.photo = photo;
+      tr.dataset.nombre = nombreCompleto || getFirstTwoNames(nombreCompleto);
+      tr.innerHTML = `
+        <td class="text-left">
+          <div class="flex items-center gap-2">
+            ${photo ? `<img class="avatar" src="${photo}" alt="foto" onerror="this.remove();">` : `<div class="avatar">${initialsFromName(getFirstTwoNames(nombreCompleto))}</div>`}
+            <input type="text"
+                   value="${getFirstTwoNames(nombreCompleto||'').replace(/"/g,'&quot;')}"
+                   placeholder="Nombre Jugador"
+                   class="inpNombre w-full border rounded-md px-2 py-1"
+                   data-fullname="${(nombreCompleto||'').replace(/"/g,'&quot;')}"
+                   ${isAdmin ? '' : 'disabled'}
+                   oninput="onNombreInput(${idx}, this);" />
+          </div>
+          ${pid ? `<div class='text-[11px] text-slate-500 mt-1'>ID vinculado</div>` : ''}
+        </td>
+        ${generarCeldas(idx)}
+        <td>
+          <button class="btn btn-ghost icon-btn" title="Quitar" aria-label="Quitar" data-remove data-idx="${idx}">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+              <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+        </td>
+      `;
+      const cont = document.createElement('div');
+      cont.className = 'card';
+      cont.id = `chart-container-${idx}`;
+      cont.innerHTML = `
+        <h3 id="chart-title-${idx}" class="text-lg font-bold text-center mb-2">${getFirstTwoNames(nombreCompleto) || `Jugador ${idx+1}`}</h3>
+        <div style="height:260px"><canvas id="player-chart-${idx}"></canvas></div>`;
+      gridCharts.appendChild(cont);
+      return tr;
+    }
+    function onNombreInput(idx, inputEl){
+      if(!isAdmin){
+        inputEl.value = getFirstTwoNames(inputEl.dataset.fullname || inputEl.value || '');
+        return;
+      }
+      const full = inputEl.value;
+      inputEl.dataset.fullname = full;
+      inputEl.value = getFirstTwoNames(full);
+      actualizarNombreGrafico(idx, full);
+      guardarEstadoActual();
+    }
+    function actualizarNombreGrafico(i, nombreCompleto){
+      const t = document.getElementById(`chart-title-${i}`);
+      if(t) t.textContent = getFirstTwoNames(nombreCompleto) || `Jugador ${i+1}`;
+    }
+    function crearOActualizarGrafico(i){
+      const fila = tbody.rows[i];
+      if(!fila) return;
+      const vals = [...fila.querySelectorAll('.valor')].map(x=>+x.textContent);
+      const data = {
+        labels:['Saque','Recepción','Ataque'],
+        datasets:[{label:'Precisión (%)',
+          data:[calcPrecision(vals.slice(0,5)), calcPrecision(vals.slice(5,10)), calcPrecision(vals.slice(10,15))],
+          backgroundColor:['rgba(59,130,246,0.7)','rgba(16,185,129,0.7)','rgba(239,68,68,0.7)'],
+          borderColor:['rgb(59,130,246)','rgb(16,185,129)','rgb(239,68,68)'],
+          borderWidth:1}]
+      };
+      const ctx = document.getElementById(`player-chart-${i}`).getContext('2d');
+      const opts = { scales:{ y:{ beginAtZero:true, min:0, max:100, ticks:{ stepSize:25, callback:v=>v+'%' } } }, responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:true } } };
+      if(charts[i]){ charts[i].data=data; charts[i].options=opts; charts[i].update(); }
+      else { charts[i] = new Chart(ctx,{ type:'bar', data, options:opts }); }
+    }
+    function actualizarContador(){
+      countEnTabla.textContent = tbody.querySelectorAll('tr').length;
+    }
+    function rebuildFromState(filas){
+      tbody.innerHTML = '';
+      gridCharts.innerHTML = '';
+      charts = [];
+      filas.forEach((row, idx)=>{
+        const tr = crearFila(idx, row.nombre, row.pid, row.photo);
+        tbody.appendChild(tr);
+        tr.querySelectorAll('.valor').forEach((sp,i)=> sp.textContent = row.valores?.[i] || '0');
+        crearOActualizarGrafico(idx);
+      });
+      actualizarContador();
+      marcarSeleccionadosEnSelect();
+      renderRowsReadonlyState();
+    }
+
+    // ===== Habilitar/Deshabilitar controles de fila según admin =====
+    function renderRowsReadonlyState(){
+      tbody.querySelectorAll('[data-remove]').forEach(btn=>{
+        btn.disabled = !isAdmin;
+        btn.classList.toggle('muted', !isAdmin);
+      });
+      tbody.querySelectorAll('[data-inc],[data-dec]').forEach(btn=>{
+        btn.classList.toggle('muted', !isAdmin);
+      });
+      tbody.querySelectorAll('.inpNombre').forEach(inp=>{
+        inp.disabled = !isAdmin;
+        inp.classList.toggle('opacity-60', !isAdmin);
+      });
+    }
+
+    // ===== Eventos de la tabla (delegación) =====
+    tbody.addEventListener('click', (e)=>{
+      const inc = e.target.closest('[data-inc]');
+      const dec = e.target.closest('[data-dec]');
+      const rem = e.target.closest('[data-remove]');
+      if(inc || dec){
+        if(!isAdmin) return;
+        const idx = Number((inc||dec).dataset.idx);
+        const span = (inc||dec).parentNode.querySelector('.valor');
+        let v = parseInt(span.textContent) + (inc ? 1 : -1);
+        if(v<0) v=0;
+        span.textContent = v;
+        crearOActualizarGrafico(idx);
+        guardarEstadoActual();
+      } else if(rem){
+        if(!isAdmin) return;
+        const idx = Number(rem.dataset.idx);
+        const estado = getStateFromDOM();
+        const filtrado = estado.filas.filter((_,i)=>i!==idx);
+        rebuildFromState(filtrado);
+        guardarEstadoActual();
+      }
+    });
+
+    function getStateFromDOM(){
+      const filas = Array.from(tbody.querySelectorAll('tr')).map((tr)=>({
+        pid: tr.dataset.pid || '',
+        nombre: tr.querySelector('.inpNombre')?.dataset.fullname || tr.querySelector('.inpNombre')?.value || tr.dataset.nombre || '',
+        photo: tr.dataset.photo || '',
+        valores: Array.from(tr.querySelectorAll('.valor')).map(s=>s.textContent)
+      }));
+      return { filas };
+    }
+
+    // ===== Agregar desde roster / manual =====
+    addFromRoster.addEventListener('click', ()=>{
+      if(!isAdmin) return;
+      const pid = rosterSelect.value;
+      if(!pid) return alert('Selecciona un jugador del roster.');
+      const ya = Array.from(tbody.querySelectorAll('tr')).some(tr=>tr.dataset.pid===pid);
+      if(ya) return alert('Ese jugador ya está en la tabla.');
+      const p = getPlayers().find(x=>x.id===pid);
+      const nombreFull = p?.name || 'Jugador';
+      const photo = p?.photo || '';
+      const estado = getStateFromDOM();
+      estado.filas.push({ pid, nombre: nombreFull, photo, valores: Array(15).fill('0') });
+      rebuildFromState(estado.filas);
+      guardarEstadoActual();
+    });
+    addManualBtn.addEventListener('click', ()=>{
+      if(!isAdmin) return;
+      const nombreFull = (manualNameI.value || '').trim();
+      if(!nombreFull) return alert('Escribe un nombre.');
+      const estado = getStateFromDOM();
+      const ya = estado.filas.some(f=> !f.pid && (f.nombre.toLowerCase()===nombreFull.toLowerCase()) );
+      if(ya) return alert('Ese nombre ya está en la tabla.');
+      estado.filas.push({ pid:'', nombre: nombreFull, photo:'', valores: Array(15).fill('0') });
+      rebuildFromState(estado.filas);
+      manualNameI.value='';
+      guardarEstadoActual();
+    });
+
+    // ===== Registrar set (solo admin) =====
+    document.getElementById('btnRegistrarSet').addEventListener('click', ()=>{
+      if(!isAdmin) return alert('Activa Admin para registrar sets.');
+      registrarSet();
+    });
+
+    function registrarSet(){
+      const eq = document.getElementById('equipo').value.trim() || 'equipo';
+      const setV = document.getElementById('set').value.trim() || 'set';
+      const gan = document.getElementById('ganador').value.trim();
+      const fechaHora = document.getElementById('fechaHora').value || new Date().toISOString();
+      if(!gan) return alert('Completa Equipo, Set y Ganador.');
+      const filasEls = tbody.querySelectorAll('tr');
+      if(!filasEls.length) return alert('Agrega al menos un jugador.');
+
+      const registro = { equipo:eq, set:setV, ganador:gan, fecha:fechaHora, jugadores: [] };
+      const statsByPlayer = JSON.parse(localStorage.getItem(LS_STATS_KEY) || '{}');
+
+      filasEls.forEach((tr)=>{
+        const input = tr.querySelector('.inpNombre');
+        const nombreFull = (input?.dataset.fullname || input?.value || tr.dataset.nombre || '').trim();
+        const pid = tr.dataset.pid || null;
+        const vals = [...tr.querySelectorAll('.valor')].map(z=>+z.textContent);
+        const pS = calcPrecision(vals.slice(0,5));
+        const pR = calcPrecision(vals.slice(5,10));
+        const pA = calcPrecision(vals.slice(10,15));
+        let clave = '';
+        if(pid){
+          const p = getPlayers().find(x=>x.id===pid);
+          if(p) clave = p.clave || buildClave(p.name, p.birthdate);
+        }
+        registro.jugadores.push({ pid, nombre: nombreFull, valores: vals, pS, pR, pA, clave });
+        if(pid){
+          const arr = statsByPlayer[pid] || [];
+          arr.push({ fecha:registro.fecha, equipo:eq, set:setV, ganador:gan, valores:vals, pS, pR, pA });
+          statsByPlayer[pid] = arr;
+        }
+      });
+
+      setsRegistrados.push(registro);
+      localStorage.setItem(LS_SETS_KEY, JSON.stringify(setsRegistrados));
+      localStorage.setItem(LS_STATS_KEY, JSON.stringify(statsByPlayer));
+
+      alert(`Set ${setV} registrado.`);
+      limpiarParaNuevoSet();
+    }
+
+    // ===== CSV / Sets previos =====
+    document.getElementById('btnCSV').addEventListener('click', descargarCSV);
+    function descargarCSV(){
+      if(!setsRegistrados.length) return alert('No hay sets registrados.');
+      const eq = (document.getElementById('equipo').value.trim() || 'estadisticas').replace(/\s+/g,'_').toLowerCase();
+      let txt = `Estadísticas para: ${eq}\n\n`;
+      setsRegistrados.forEach(s=>{
+        const header = 'Nombre,S0,S.25,S.50,S.75,S1,R0,R.25,R.50,R.75,R1,A0,A.25,A.50,A.75,A1,PSaque,PRecep,PAtaque,PlayerID,Clave';
+        const lines = [ `Set: ${s.set} | Ganador: ${s.ganador}`, header ];
+        s.jugadores.forEach(j=> lines.push(`${getFirstTwoNames(j.nombre)},${j.valores.join(',')},${j.pS.toFixed(2)},${j.pR.toFixed(2)},${j.pA.toFixed(2)},${j.pid||''},${j.clave||''}`) );
+        txt += `Fecha: ${s.fecha}\nEquipo: ${s.equipo}\n` + lines.join('\n') + '\n\n----\n\n';
+      });
+      const blob = new Blob([txt], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href=url; a.download=`${eq}_estadisticas.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('btnVerSets').addEventListener('click', mostrarSets);
+    document.getElementById('btnCerrarSets').addEventListener('click', ()=> document.getElementById('sets-previos-card').classList.add('hidden'));
+    function mostrarSets(){
+      const cont = document.getElementById('sets-previos-list');
+      cont.innerHTML = '';
+      if(!setsRegistrados.length){
+        cont.textContent = 'No hay sets registrados.';
+      } else {
+        setsRegistrados.forEach((s, i) => {
+          const d = document.createElement('div');
+          const resumen = s.jugadores.map(j=>`${getFirstTwoNames(j.nombre)}: ${j.pS.toFixed(0)}%/${j.pR.toFixed(0)}%/${j.pA.toFixed(0)}%`).join(' | ');
+          d.innerHTML = `
+            <div class="p-3 rounded-md border">
+              <div class="font-semibold">#${i+1} — ${new Date(s.fecha).toLocaleString()} — Set: ${s.set} — Ganador: ${s.ganador} — Equipo: ${s.equipo}</div>
+              <div class="text-sm text-slate-600 mt-1">${resumen}</div>
+            </div>`;
+          cont.appendChild(d);
+        });
+      }
+      document.getElementById('sets-previos-card').classList.remove('hidden');
+    }
+
+    // ===== Nuevo partido / limpiar =====
+    document.getElementById('btnNuevo').addEventListener('click', ()=>{
+      if(!isAdmin) return alert('Solo Admin puede iniciar un nuevo partido.');
+      nuevoPartido();
+    });
+    function limpiarParaNuevoSet(){
+      if(!isAdmin) return;
+      localStorage.removeItem(LS_STATE_KEY);
+      document.getElementById('set').value = '';
+      document.getElementById('ganador').value = '';
+      rebuildFromState([]);
+      guardarEstadoActual();
+    }
+    function nuevoPartido(){
+      if(!confirm('¿Comenzar un nuevo partido y limpiar el tablero actual?')) return;
+      localStorage.removeItem(LS_STATE_KEY);
+      localStorage.removeItem(LS_SETS_KEY);
+      setsRegistrados = [];
+      charts = [];
+      ['equipo','set','ganador','fechaHora'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+      document.getElementById('tbody-jugadores').innerHTML = '';
+      document.getElementById('charts-grid').innerHTML = '';
+      document.getElementById('sets-previos-card').classList.add('hidden');
+      actualizarContador();
+    }
+
+    // ===== Inicialización =====
+    function renderInicial(){
+      cargarRosterEnSelect();
+      if(isAdmin) cargarEstadoActual();
+      updateAdminUI();
+    }
+    window.onload = ()=>{
+      setsRegistrados = JSON.parse(localStorage.getItem(LS_SETS_KEY) || '[]');
+      renderInicial();
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Ficha del Jugador · Voleibol Envigado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#047857">
+  <style>
+    body{ font-family:'Inter',sans-serif; }
+    .card{ transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease; }
+    .card:hover{ transform: translateY(-2px); box-shadow: 0 14px 30px rgba(2,44,34,.12); border-color:#047857 }
+    .btn{ font-weight:600; border-radius:.5rem; padding:.4rem .75rem; }
+    .btn-ghost{ background:#fff; border:1px solid #e2e8f0; }
+    .btn-danger{ background:#ef4444; color:#fff; }
+    .muted{ opacity:.5; pointer-events:none; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-white via-emerald-50/60 to-white text-slate-800">
+  <!-- Header -->
+  <header class="relative overflow-hidden bg-gradient-to-r from-emerald-600 to-teal-600">
+    <div class="max-w-6xl mx-auto px-4 py-8 text-white">
+      <div class="flex items-center justify-between">
+        <a href="index.html" class="text-sm md:text-base px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20">
+          ← Volver
+        </a>
+        <div class="text-center flex-1">
+          <h1 class="text-2xl md:text-3xl font-bold tracking-tight">Ficha del Jugador</h1>
+          <div class="flex items-center justify-center gap-2 mt-2">
+            <button id="adminToggle" class="text-xs md:text-sm px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20">Admin</button>
+            <span id="adminBadge" class="hidden text-xs px-2 py-1 rounded-lg bg-white/25">Modo admin</span>
+          </div>
+        </div>
+        <span class="opacity-0 select-none px-3 py-2">spacer</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <!-- Perfil -->
+    <section class="rounded-2xl p-4 md:p-6 border border-emerald-900/10 bg-white/80 backdrop-blur">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+        <div>
+          <div id="photoWrap" class="w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden"></div>
+        </div>
+        <div class="md:col-span-2">
+          <h2 id="playerName" class="text-2xl md:text-3xl font-bold text-slate-900">Jugador</h2>
+          <div class="mt-2 text-sm md:text-base text-emerald-700 font-semibold" id="metaLine"></div>
+          <div class="mt-1 text-xs text-slate-600 font-mono" id="claveLine"></div>
+
+          <div class="grid grid-cols-3 gap-3 mt-5">
+            <div class="card rounded-xl border p-3 text-center">
+              <div class="text-xs text-slate-500">Precisión Saque (acum.)</div>
+              <div id="avgSaque" class="text-xl font-bold">–</div>
+            </div>
+            <div class="card rounded-xl border p-3 text-center">
+              <div class="text-xs text-slate-500">Precisión Recepción (acum.)</div>
+              <div id="avgRecep" class="text-xl font-bold">–</div>
+            </div>
+            <div class="card rounded-xl border p-3 text-center">
+              <div class="text-xs text-slate-500">Precisión Ataque (acum.)</div>
+              <div id="avgAtaq" class="text-xl font-bold">–</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gráfica acumulada -->
+    <section class="mt-6 rounded-2xl p-4 md:p-6 border border-emerald-900/10 bg-white/80 backdrop-blur">
+      <h3 class="text-xl font-bold text-slate-800 mb-3">Estadísticas acumuladas</h3>
+      <div id="chartBox" style="height:280px; max-height:280px;">
+        <canvas id="accumChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Tabla de partidos (agrupado) con selección (todos) y eliminación (solo admin) -->
+    <section class="mt-6 rounded-2xl p-4 md:p-6 border border-emerald-900/10 bg-white/80 backdrop-blur">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xl font-bold text-slate-800">Partidos del jugador</h3>
+        <div class="flex items-center gap-2">
+          <label class="text-sm flex items-center gap-2">
+            <input id="selAll" type="checkbox" class="w-4 h-4">
+            Seleccionar todo
+          </label>
+          <button id="btnDeleteSelected" class="btn btn-danger">Eliminar seleccionados</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full table-fixed">
+          <thead>
+            <tr class="text-left text-slate-600 bg-slate-50">
+              <th class="p-2 w-[46px]">Sel</th>
+              <th class="p-2">Partido</th>
+              <th class="p-2 w-[120px]">Ganador</th>
+              <th class="p-2 w-[110px]">Saque %</th>
+              <th class="p-2 w-[110px]">Recep %</th>
+              <th class="p-2 w-[110px]">Ataque %</th>
+              <th class="p-2 w-[120px]">Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyMatches" class="align-top"></tbody>
+        </table>
+      </div>
+      <div id="noData" class="text-sm text-slate-500 mt-3 hidden">Aún no hay partidos registrados para este jugador.</div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200/70 bg-white/80 backdrop-blur py-6">
+    <div class="max-w-6xl mx-auto px-4 flex items-center justify-center text-sm text-slate-700 font-semibold">
+      Desarrollado por Juan Manuel Herrera Mejía
+    </div>
+  </footer>
+
+  <script>
+    // ====== Admin persistente ======
+    const ADMIN_PIN = '1986';
+    const ADMIN_STATE_KEY = 've_admin';
+    let isAdmin = localStorage.getItem(ADMIN_STATE_KEY) === 'true';
+    const adminToggle = document.getElementById('adminToggle');
+    const adminBadge  = document.getElementById('adminBadge');
+    function updateAdminUI(){
+      adminBadge?.classList.toggle('hidden', !isAdmin);
+      // Botones de eliminar solo admin
+      document.querySelectorAll('.deleteMatch, #btnDeleteSelected').forEach(btn=>{
+        if(!btn) return;
+        btn.disabled = !isAdmin;
+        btn.classList.toggle('muted', !isAdmin);
+      });
+    }
+    adminToggle?.addEventListener('click', ()=>{
+      if (isAdmin) { isAdmin=false; localStorage.setItem(ADMIN_STATE_KEY,'false'); updateAdminUI(); return; }
+      const pin = prompt('PIN de administrador');
+      if (pin === ADMIN_PIN){ isAdmin=true; localStorage.setItem(ADMIN_STATE_KEY,'true'); updateAdminUI(); }
+      else alert('PIN incorrecto');
+    });
+
+    // ====== Keys de storage ======
+    const LS_PLAYERS_KEY = 've_players_v1';
+    const LS_SETS_KEY    = 've_sets_registrados_v1';
+    const LS_STATS_KEY   = 've_stats_by_player_v1';
+
+    // ====== Utils ======
+    const normalizeText = (s='') => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const qs = (k) => new URLSearchParams(location.search).get(k);
+    function getPlayers(){ return JSON.parse(localStorage.getItem(LS_PLAYERS_KEY) || '[]'); }
+    function getSets(){ return JSON.parse(localStorage.getItem(LS_SETS_KEY) || '[]'); }
+    function getStatsMap(){ return JSON.parse(localStorage.getItem(LS_STATS_KEY) || '{}'); }
+    function setStatsMap(m){ localStorage.setItem(LS_STATS_KEY, JSON.stringify(m)); }
+    function saveSets(arr){ localStorage.setItem(LS_SETS_KEY, JSON.stringify(arr)); }
+    function getFirstTwoNames(fullName=''){ const parts = fullName.trim().split(/\s+/); return parts.slice(0,2).join(' '); }
+    function fmtPct(n){ return (isFinite(n) ? n : 0).toFixed(1) + '%'; }
+    function buildClave(name, birthdate){
+      if(!name) return '';
+      const initials = normalizeText(name).trim().split(/\s+/).map(w=>w[0]?.toUpperCase()||'').join('');
+      if(!birthdate) return initials;
+      const [y,m,d] = (birthdate||'').split('-');
+      const dd = String(d||'').padStart(2,'0');
+      const mm = String(m||'').padStart(2,'0');
+      const yy = String(y||'').slice(-2);
+      return `${initials}${dd}${mm}${yy}`;
+    }
+    function dateOnlyStr(iso){
+      const d = new Date(iso); if (isNaN(d)) return '';
+      const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+      return `${y}-${m}-${day}`;
+    }
+
+    // ====== Cargar jugador ======
+    const pid = qs('id');
+    const player = getPlayers().find(p => p.id === pid);
+    const photoWrap = document.getElementById('photoWrap');
+    const playerName = document.getElementById('playerName');
+    const metaLine = document.getElementById('metaLine');
+    const claveLine = document.getElementById('claveLine');
+
+    if(!player){
+      playerName.textContent = 'Jugador no encontrado';
+      metaLine.textContent = '';
+    } else {
+      playerName.textContent = player.name || 'Jugador';
+      metaLine.textContent = [player.position, player.number ? ('#'+player.number) : ''].filter(Boolean).join(' · ');
+      const clave = player.clave || buildClave(player.name, player.birthdate);
+      claveLine.textContent = clave ? ('Clave: ' + clave) : '';
+      if(player.photo){
+        const img = document.createElement('img');
+        img.src = player.photo;
+        img.className = 'w-full h-full object-cover';
+        photoWrap.appendChild(img);
+      } else {
+        photoWrap.innerHTML = '<svg viewBox="0 0 24 24" class="w-20 h-20 text-slate-400"><circle cx="12" cy="8" r="4" fill="currentColor" opacity=".65"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6" fill="currentColor" opacity=".35"/></svg>';
+      }
+    }
+
+    // ====== Cargar filas (sets) del jugador ======
+    function loadPlayerSetRows(pid, playerNameFull){
+      const sets = getSets();
+      const nameNorm = normalizeText((playerNameFull||'').trim()).toLowerCase();
+      const firstTwo = normalizeText(getFirstTwoNames(playerNameFull||'')).toLowerCase();
+      const rows = [];
+      sets.forEach(s=>{
+        (s.jugadores||[]).forEach(j=>{
+          const byPid = (j.pid && pid && j.pid === pid);
+          const byName = !!playerNameFull && (
+            normalizeText((j.nombre||'').trim()).toLowerCase() === nameNorm ||
+            normalizeText(getFirstTwoNames(j.nombre||'')).toLowerCase() === firstTwo
+          );
+          if(byPid || byName){
+            rows.push({
+              fecha: s.fecha, equipo: s.equipo || '', set: s.set || '', ganador: s.ganador || '',
+              pid: j.pid || '', nombre: j.nombre || '',
+              pS: +j.pS || 0, pR: +j.pR || 0, pA: +j.pA || 0
+            });
+          }
+        });
+      });
+      return rows;
+    }
+
+    // ====== Agrupar sets -> partidos ======
+    function groupByMatch(rows){
+      const map = new Map(); // key: dateOnly|equipo
+      rows.forEach(r=>{
+        const k = `${dateOnlyStr(r.fecha)}|${r.equipo}`;
+        const g = map.get(k) || { key:k, date: dateOnlyStr(r.fecha), equipo: r.equipo, sets: [], pS:0,pR:0,pA:0, ganador:'', subKeys:[] };
+        g.sets.push(r);
+        g.subKeys.push(`${r.fecha}|${r.equipo}|${r.set}|${r.pid}`);
+        map.set(k, g);
+      });
+      const list = [];
+      map.forEach(g=>{
+        const n = g.sets.length || 1;
+        const avgS = g.sets.reduce((a,s)=>a+s.pS,0)/n;
+        const avgR = g.sets.reduce((a,s)=>a+s.pR,0)/n;
+        const avgA = g.sets.reduce((a,s)=>a+s.pA,0)/n;
+        const uniq = Array.from(new Set(g.sets.map(s=>s.ganador||''))).filter(Boolean);
+        const ganador = (uniq.length===1) ? uniq[0] : (uniq.length? 'Mixto' : '');
+        list.push({ key:g.key, date:g.date, equipo:g.equipo, pS:avgS, pR:avgR, pA:avgA, ganador, subKeys:g.subKeys });
+      });
+      list.sort((a,b)=> (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      return list;
+    }
+
+    // ====== Selección persistente por jugador (por partido) ======
+    const SEL_KEY = `ve_player_matchsel_${pid}`;
+    let allMatches = groupByMatch( loadPlayerSetRows(pid, player?.name || '') );
+    let sel = loadSel();
+    function loadSel(){
+      const raw = localStorage.getItem(SEL_KEY);
+      if(!raw){
+        const obj = {}; allMatches.forEach(m => obj[m.key] = true);
+        localStorage.setItem(SEL_KEY, JSON.stringify(obj));
+        return obj;
+      }
+      const obj = JSON.parse(raw);
+      let changed = false;
+      allMatches.forEach(m=>{ if(obj[m.key] === undefined){ obj[m.key] = true; changed = true; } });
+      if(changed) localStorage.setItem(SEL_KEY, JSON.stringify(obj));
+      return obj;
+    }
+    function saveSel(o){ localStorage.setItem(SEL_KEY, JSON.stringify(o)); }
+
+    // ====== Render tabla ======
+    const tbodyMatches = document.getElementById('tbodyMatches');
+    const noData = document.getElementById('noData');
+    const selAll = document.getElementById('selAll');
+    function renderTable(){
+      tbodyMatches.innerHTML = '';
+      if(!allMatches.length){ noData.classList.remove('hidden'); return; }
+      noData.classList.add('hidden');
+      selAll.checked = allMatches.every(m => sel[m.key]);
+      allMatches.forEach(m=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-2 text-center">
+            <input type="checkbox" class="rowSel w-4 h-4" data-key="${m.key}" ${sel[m.key] ? 'checked' : ''}/>
+          </td>
+          <td class="p-2"><div class="font-semibold">${m.date} • vs ${m.equipo || '-'}</div></td>
+          <td class="p-2">${ m.ganador || '' }</td>
+          <td class="p-2 font-semibold text-slate-900">${ fmtPct(m.pS) }</td>
+          <td class="p-2 font-semibold text-slate-900">${ fmtPct(m.pR) }</td>
+          <td class="p-2 font-semibold text-slate-900">${ fmtPct(m.pA) }</td>
+          <td class="p-2">
+            <button class="btn btn-ghost border hover:bg-red-50 deleteMatch" data-key="${m.key}">Eliminar</button>
+          </td>
+        `;
+        tbodyMatches.appendChild(tr);
+      });
+
+      // Handlers selección (permitido a todos)
+      tbodyMatches.querySelectorAll('.rowSel').forEach(chk=>{
+        chk.addEventListener('change', (e)=>{
+          const k = e.target.getAttribute('data-key');
+          sel[k] = e.target.checked;
+          saveSel(sel);
+          selAll.checked = allMatches.every(m => sel[m.key]);
+          recalcAndRedraw();
+        });
+      });
+
+      // Handlers eliminar (solo admin)
+      tbodyMatches.querySelectorAll('.deleteMatch').forEach(btn=>{
+        if(!isAdmin){ btn.disabled = true; btn.classList.add('muted'); }
+        btn.addEventListener('click', ()=> { if(isAdmin) deleteMatch(btn.getAttribute('data-key')); });
+      });
+    }
+    selAll.addEventListener('change', ()=>{
+      const v = selAll.checked;
+      allMatches.forEach(m=> sel[m.key] = v);
+      saveSel(sel);
+      renderTable();
+      recalcAndRedraw();
+    });
+
+    // ====== Eliminar partido (solo admin: borra participación del jugador) ======
+    function deleteMatch(matchKey){
+      if(!confirm('¿Eliminar la participación del jugador en este partido?')) return;
+      const [dateOnly, equipo] = matchKey.split('|');
+
+      const sets = getSets();
+      let changed = false;
+      sets.forEach(s=>{
+        const sameDay = dateOnlyStr(s.fecha) === dateOnly;
+        if(sameDay && (s.equipo||'') === (equipo||'')){
+          const before = (s.jugadores||[]).length;
+          s.jugadores = (s.jugadores||[]).filter(j=>{
+            if (pid && j.pid) return j.pid !== pid;
+            const namePlayer = (player?.name || '').trim();
+            return normalizeText((j.nombre||'').trim()).toLowerCase() !== normalizeText(namePlayer).toLowerCase()
+                && normalizeText(getFirstTwoNames(j.nombre||'')).toLowerCase() !== normalizeText(getFirstTwoNames(namePlayer)).toLowerCase();
+          });
+          if(s.jugadores.length !== before) changed = true;
+        }
+      });
+      if(changed) saveSets(sets);
+
+      const statsMap = getStatsMap();
+      const arr = statsMap[pid] || [];
+      const after = arr.filter(o=> !(dateOnlyStr(o.fecha)===dateOnly && (o.equipo||'')===(equipo||'')) );
+      if(after.length !== arr.length){ statsMap[pid] = after; setStatsMap(statsMap); }
+
+      allMatches = allMatches.filter(x=> x.key!==matchKey);
+      delete sel[matchKey]; saveSel(sel);
+      renderTable();
+      recalcAndRedraw();
+      updateAdminUI();
+    }
+
+    // ====== Acumulados y gráfico ======
+    const avgSaqueEl = document.getElementById('avgSaque');
+    const avgRecepEl = document.getElementById('avgRecep');
+    const avgAtaqEl  = document.getElementById('avgAtaq');
+    let chart;
+
+    function selectedMatches(){ return allMatches.filter(m=> sel[m.key]); }
+    function recalc(){
+      const rows = selectedMatches();
+      if(!rows.length) return {pS:0,pR:0,pA:0};
+      const pS = rows.reduce((a,r)=>a + r.pS, 0) / rows.length;
+      const pR = rows.reduce((a,r)=>a + r.pR, 0) / rows.length;
+      const pA = rows.reduce((a,r)=>a + r.pA, 0) / rows.length;
+      return { pS, pR, pA };
+    }
+    function recalcAndRedraw(){
+      const {pS,pR,pA} = recalc();
+      const has = selectedMatches().length > 0;
+      avgSaqueEl.textContent = has ? fmtPct(pS) : '–';
+      avgRecepEl.textContent = has ? fmtPct(pR) : '–';
+      avgAtaqEl.textContent  = has ? fmtPct(pA) : '–';
+
+      const data = {
+        labels: ['Saque', 'Recepción', 'Ataque'],
+        datasets: [{
+          label: 'Precisión acumulada (%)',
+          data: [pS, pR, pA],
+          backgroundColor: ['rgba(59,130,246,0.7)','rgba(16,185,129,0.7)','rgba(239,68,68,0.7)'],
+          borderColor: ['rgb(59,130,246)','rgb(16,185,129)','rgb(239,68,68)'],
+          borderWidth: 1
+        }]
+      };
+      const ctx = document.getElementById('accumChart').getContext('2d');
+      const opts = {
+        responsive: true,
+        maintainAspectRatio: false,
+        aspectRatio: 2,
+        scales: { y: { beginAtZero:true, min:0, max:100, ticks:{ callback:v=>v+'%' } } },
+        plugins: { legend: { display: true } }
+      };
+      if(chart){ chart.data = data; chart.options = opts; chart.update(); }
+      else { chart = new Chart(ctx,{ type:'bar', data, options: opts }); }
+    }
+
+    // ====== Init ======
+    function init(){
+      // Info jugador
+      // Cargar partidos y selección
+      renderTable();
+      recalcAndRedraw();
+      updateAdminUI();
+
+      // Eliminar seleccionados (solo admin)
+      document.getElementById('btnDeleteSelected').addEventListener('click', ()=>{
+        if(!isAdmin) return;
+        const toDelete = selectedMatches();
+        if(!toDelete.length) return alert('No hay partidos seleccionados.');
+        if(!confirm(`¿Eliminar la participación en ${toDelete.length} partido(s)?`)) return;
+        toDelete.forEach(m=> deleteMatch(m.key));
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
